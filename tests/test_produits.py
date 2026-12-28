@@ -41,3 +41,19 @@ def test_supprimer_produit_sans_stock(catalogue):
     catalogue.trouver("6001").stock = 0
     catalogue.supprimer("6001")
     assert [produit.code for produit in catalogue.tous()] == ["6002"]
+
+def test_rechercher_produit_inexistant(catalogue):
+    with pytest.raises(ErreurCatalogue):
+        catalogue.trouver("9999")
+
+def test_ajouter_produit_avec_categorie(catalogue):
+    produit = catalogue.ajouter("7003", "Huile 1 L", 1500, stock=5, categorie="Alimentation")
+    assert produit.categorie == "Alimentation"
+    assert [p.code for p in catalogue.par_categorie("alimentation")] == ["7003"]
+    assert "Alimentation" in catalogue.categories()
+
+def test_categorie_par_defaut_et_modification(catalogue):
+    produit = catalogue.ajouter("7004", "Produit divers", 500)
+    assert produit.categorie == "Divers"
+    catalogue.modifier("7004", "Produit divers", 600, categorie="Maison")
+    assert catalogue.trouver("7004").categorie == "Maison"
