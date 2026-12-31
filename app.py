@@ -287,6 +287,7 @@ def afficher_produits(role: str) -> None:
                         {
                             "Code": produit.code,
                             "Produit": produit.nom,
+                            "Catégorie": produit.categorie,
                             "Prix unitaire": formater_montant(produit.prix),
                             "Stock disponible": produit.stock,
                             "Niveau": details_niveau_stock(produit.stock)[0],
@@ -318,6 +319,11 @@ def afficher_produits(role: str) -> None:
         with st.form("ajouter_produit"):
             code = st.text_input("Code produit", key="nouveau_code")
             nom = st.text_input("Nom du produit", key="nouveau_nom")
+            categorie = st.text_input(
+                "Catégorie",
+                value="Divers",
+                key="nouvelle_categorie",
+            )
             prix = st.number_input(
                 "Prix unitaire (FCFA)", min_value=1, step=100, key="nouveau_prix"
             )
@@ -331,7 +337,13 @@ def afficher_produits(role: str) -> None:
             )
         if ajouter:
             try:
-                catalogue.ajouter(code.strip(), nom.strip(), int(prix), int(stock_initial))
+                catalogue.ajouter(
+                    code.strip(),
+                    nom.strip(),
+                    int(prix),
+                    int(stock_initial),
+                    categorie.strip() or "Divers",
+                )
             except ErreurCatalogue as erreur:
                 st.error(str(erreur))
             else:
@@ -352,6 +364,11 @@ def afficher_produits(role: str) -> None:
                     value=produit_selectionne.nom,
                     key=f"modifier_nom_{produit_selectionne.code}",
                 )
+                nouvelle_categorie = st.text_input(
+                    "Catégorie",
+                    value=produit_selectionne.categorie,
+                    key=f"modifier_categorie_{produit_selectionne.code}",
+                )
                 nouveau_prix = st.number_input(
                     "Prix unitaire (FCFA)",
                     min_value=1,
@@ -367,7 +384,10 @@ def afficher_produits(role: str) -> None:
             if modifier:
                 try:
                     catalogue.modifier(
-                        produit_selectionne.code, nouveau_nom.strip(), int(nouveau_prix)
+                        produit_selectionne.code,
+                        nouveau_nom.strip(),
+                        int(nouveau_prix),
+                        nouvelle_categorie.strip() or "Divers",
                     )
                 except ErreurCatalogue as erreur:
                     st.error(str(erreur))
