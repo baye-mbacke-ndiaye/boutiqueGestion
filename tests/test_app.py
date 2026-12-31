@@ -1,16 +1,17 @@
-import os
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
+from boutique import auth_sqlite_storage as stockage
 
 
 APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
 
 
 def test_app_displays_initial_account_setup(monkeypatch, tmp_path):
-    monkeypatch.setenv(
-        "BOUTIQUE_DATABASE_PATH",
-        str(tmp_path / "initial.db"),
+    monkeypatch.setattr(
+        stockage,
+        "DATABASE_PATH",
+        tmp_path / "initial.db",
     )
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
@@ -25,9 +26,10 @@ def test_app_displays_initial_account_setup(monkeypatch, tmp_path):
 def test_manager_can_create_account_and_reach_empty_dashboard(
     monkeypatch, tmp_path
 ):
-    monkeypatch.setenv(
-        "BOUTIQUE_DATABASE_PATH",
-        str(tmp_path / "manager.db"),
+    monkeypatch.setattr(
+        stockage,
+        "DATABASE_PATH",
+        tmp_path / "manager.db",
     )
 
     app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
