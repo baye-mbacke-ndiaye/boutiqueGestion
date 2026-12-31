@@ -13,6 +13,7 @@ class Produit:
     nom: str
     prix: int  # prix unitaire en FCFA
     stock: int = 0
+    categorie: str = "Divers"  # catégorie du produit, Divers par défaut
 
 
 @dataclass(frozen=True)
