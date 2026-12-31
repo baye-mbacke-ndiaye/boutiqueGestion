@@ -8,3 +8,9 @@ venv/
 
 # Configuration locale
 .env
+# Bases de donn es locales SQLite
+data/*.db
+
+data/*_backup.py
+# Fichiers locaux de sauvegarde et de travail
+data/*.py
