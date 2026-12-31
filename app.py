@@ -10,7 +10,8 @@ REPERTOIRE_SRC = Path(__file__).resolve().parent / "src"
 if str(REPERTOIRE_SRC) not in sys.path:
     sys.path.insert(0, str(REPERTOIRE_SRC))
 
-from boutique.auth import ErreurConnexion, Utilisateurs
+from boutique.auth_sqlite import ErreurConnexion, Utilisateurs
+from boutique.auth_sqlite_storage import init_database, admin_exists
 from boutique.config import DEVISE, SEUIL_STOCK_BAS
 from boutique.produits import Catalogue, ErreurCatalogue
 from boutique.stock import ErreurStock, entree_stock
@@ -28,21 +29,25 @@ st.set_page_config(
 )
 
 
+
 def initialiser_session() -> None:
+    # Initialiser la base SQLite sans supprimer les comptes existants.
+    init_database()
+
     valeurs_initiales = {
         "catalogue": Catalogue(),
         "utilisateurs": Utilisateurs(),
         "historique": [],
         "ventes": [],
         "utilisateur_actuel": None,
-        "comptes_initialises": False,
-        "identifiants": set(),
         "notification_succes": None,
         "notification_erreur": None,
     }
+
     for cle, valeur in valeurs_initiales.items():
         if cle not in st.session_state:
             st.session_state[cle] = valeur
+
 
 
 def formater_montant(montant: int) -> str:
@@ -64,64 +69,82 @@ def details_niveau_stock(stock: int) -> tuple[str, str, str]:
     return "Disponible", "green", ":material/check_circle:"
 
 
+
 def afficher_authentification() -> None:
     st.title("Bienvenue chez BoutiqueGest", icon=":material/storefront:")
     st.caption("La gestion de votre boutique, simplement.")
 
     colonnes = st.columns([1, 1.4, 1])
+
     with colonnes[1]:
-        if not st.session_state.comptes_initialises:
+        if not admin_exists():
             st.subheader("Créer le premier compte gérant")
             st.info(
-                "Aucun compte n’existe encore dans cette session. "
-                "Créez le compte gérant pour commencer."
+                "Aucun administrateur n'existe encore. "
+                "Créez le premier compte gérant pour commencer."
             )
+
             with st.form("creation_premier_gerant"):
-                identifiant = st.text_input("Identifiant", key="premier_identifiant")
+                nom_complet = st.text_input("Nom complet")
+                identifiant = st.text_input("Identifiant")
                 mot_de_passe = st.text_input(
-                    "Mot de passe", type="password", key="premier_mot_de_passe"
+                    "Mot de passe", type="password"
                 )
                 confirmation = st.text_input(
                     "Confirmer le mot de passe",
                     type="password",
-                    key="confirmation_premier_mot_de_passe",
                 )
+
                 creer = st.form_submit_button(
                     "Créer le compte gérant",
                     type="primary",
                     icon=":material/person_add:",
                     width="stretch",
                 )
+
             if creer:
+                nom_complet = nom_complet.strip()
                 identifiant = identifiant.strip()
-                if not identifiant or not mot_de_passe:
-                    st.error("Renseignez un identifiant et un mot de passe.")
+
+                if not nom_complet or not identifiant or not mot_de_passe:
+                    st.error("Renseignez tous les champs.")
                 elif mot_de_passe != confirmation:
                     st.error("Les deux mots de passe ne correspondent pas.")
                 else:
-                    st.session_state.utilisateurs.creer(
-                        identifiant, mot_de_passe, "gerant"
-                    )
-                    st.session_state.identifiants.add(identifiant)
-                    st.session_state.comptes_initialises = True
-                    notifier_succes(
-                        "Compte créé. Vous pouvez maintenant vous connecter."
-                    )
+                    try:
+                        st.session_state.utilisateurs.creer(
+                            identifiant,
+                            mot_de_passe,
+                            "gerant",
+                            nom_complet=nom_complet,
+                        )
+                    except ValueError as erreur:
+                        st.error(str(erreur))
+                    else:
+                        notifier_succes(
+                            "Compte créé. Vous pouvez maintenant vous connecter."
+                        )
+
         else:
             st.subheader("Connexion")
+
             with st.form("connexion"):
-                identifiant = st.text_input("Identifiant", key="identifiant_connexion")
+                identifiant = st.text_input(
+                    "Identifiant", key="identifiant_connexion"
+                )
                 mot_de_passe = st.text_input(
                     "Mot de passe",
                     type="password",
                     key="mot_de_passe_connexion",
                 )
+
                 connecter = st.form_submit_button(
                     "Se connecter",
                     type="primary",
                     icon=":material/login:",
                     width="stretch",
                 )
+
             if connecter:
                 try:
                     role = st.session_state.utilisateurs.connecter(
@@ -130,8 +153,12 @@ def afficher_authentification() -> None:
                 except ErreurConnexion as erreur:
                     st.error(str(erreur))
                 else:
+                    compte = st.session_state.utilisateurs.dernier_utilisateur
+
                     st.session_state.utilisateur_actuel = {
-                        "identifiant": identifiant.strip(),
+                        "id": compte["id"],
+                        "identifiant": compte["username"],
+                        "nom_complet": compte["nom_complet"],
                         "role": role,
                     }
                     st.rerun()
@@ -675,30 +702,42 @@ def afficher_historique() -> None:
             st.caption("Aucune vente enregistrée.")
 
 
+
 def afficher_profil(utilisateur: dict) -> None:
     st.title("Profil utilisateur", icon=":material/account_circle:")
-    st.caption("Compte actif et gestion des accès à cette session.")
+    st.caption("Compte actif et gestion des accès.")
+
     st.table(
         {
+            "Nom complet": utilisateur.get("nom_complet", ""),
             "Identifiant": utilisateur["identifiant"],
             "Rôle": "Gérant" if utilisateur["role"] == "gerant" else "Vendeur",
-            "Durée des données": "Session en cours uniquement",
+            "Durée des données": "Comptes persistants, autres données en session",
         },
         border="horizontal",
         width="stretch",
     )
+
     st.info(
-        "Les comptes, produits, mouvements et ventes sont conservés en mémoire "
-        "pendant cette session. Une base de données sera nécessaire pour les "
-        "retrouver après la fermeture de la session."
+        "Les comptes utilisateurs sont enregistrés durablement dans SQLite. "
+        "Les produits, mouvements et ventes restent conservés en mémoire "
+        "pendant la session actuelle."
     )
 
     if utilisateur["role"] != "gerant":
         return
 
     st.subheader("Créer un compte vendeur", icon=":material/person_add:")
+
     with st.form("creation_vendeur"):
-        identifiant = st.text_input("Identifiant du vendeur", key="nouveau_vendeur")
+        nom_complet = st.text_input(
+            "Nom complet du vendeur",
+            key="nom_complet_vendeur",
+        )
+        identifiant = st.text_input(
+            "Identifiant du vendeur",
+            key="nouveau_vendeur",
+        )
         mot_de_passe = st.text_input(
             "Mot de passe du vendeur",
             type="password",
@@ -709,26 +748,36 @@ def afficher_profil(utilisateur: dict) -> None:
             type="password",
             key="confirmation_vendeur",
         )
+
         creer = st.form_submit_button(
             "Créer le compte vendeur",
             type="primary",
             icon=":material/person_add:",
         )
+
     if creer:
+        nom_complet = nom_complet.strip()
         identifiant = identifiant.strip()
-        if not identifiant or not mot_de_passe:
-            st.error("Renseignez un identifiant et un mot de passe.")
-        elif identifiant in st.session_state.identifiants:
-            st.error("Cet identifiant est déjà utilisé.")
+
+        if not nom_complet or not identifiant or not mot_de_passe:
+            st.error("Renseignez tous les champs.")
         elif mot_de_passe != confirmation:
             st.error("Les deux mots de passe ne correspondent pas.")
         else:
-            st.session_state.utilisateurs.creer(
-                identifiant, mot_de_passe, "vendeur"
-            )
-            st.session_state.identifiants.add(identifiant)
-            notifier_succes(f"Le compte vendeur « {identifiant} » a été créé.")
-
+            try:
+                st.session_state.utilisateurs.creer(
+                    identifiant,
+                    mot_de_passe,
+                    "vendeur",
+                    nom_complet=nom_complet,
+                    actor_id=utilisateur["id"],
+                )
+            except ValueError as erreur:
+                st.error(str(erreur))
+            else:
+                notifier_succes(
+                    f"Le compte vendeur « {identifiant} » a été créé."
+                )
 
 initialiser_session()
 
