@@ -23,3 +23,11 @@ def test_ct06_entree_quantite_invalide_refusee(catalogue, quantite):
         entree_stock(catalogue, "6002", quantite, "moussa", historique)
     assert catalogue.trouver("6002").stock == 3
     assert historique == []
+def test_ct07_entree_quantite_decimale_refusee(catalogue):
+    historique = []
+
+    with pytest.raises(ErreurStock, match="nombre entier"):
+        entree_stock(catalogue, "6002", 2.5, "moussa", historique)
+
+    assert catalogue.trouver("6002").stock == 3
+    assert historique == []
